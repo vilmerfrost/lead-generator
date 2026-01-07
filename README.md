@@ -9,7 +9,7 @@ A powerful, AI-enhanced lead generation and outreach system for finding and cont
 - **Allabolag Integration**: Get official company data (employees, revenue, org number)
 - **LinkedIn Search**: Find decision makers and their profiles
 - **Email Validation**: Verify emails with DNS checks and optional API validation
-- **AI Scoring**: GPT-4o-mini analyzes and scores each lead (0-100)
+- **AI Scoring**: AI analyzes and scores each lead (0-100) - supports OpenAI, Google Gemini, or Groq
 
 ### Smart Filtering
 - Filter by company size (employees)
@@ -27,7 +27,7 @@ A powerful, AI-enhanced lead generation and outreach system for finding and cont
 ## 📋 Requirements
 
 - Python 3.8+
-- OpenAI API key (for AI validation)
+- AI API key (Google Gemini recommended - free tier available, or OpenAI/Groq)
 - Gmail account with App Password (for sending emails)
 
 ## ⚙️ Setup
@@ -48,7 +48,13 @@ email:
   password: your-app-password  # Gmail App Password
   
 api_keys:
-  openai: sk-...  # Your OpenAI API key
+  gemini: your-api-key  # Google Gemini (recommended - free tier)
+  # openai: sk-...  # Optional: OpenAI API key
+  # groq: your-key  # Optional: Groq API key (faster)
+
+ai:
+  provider: gemini  # Options: gemini, openai, groq
+  model: gemini-pro
 ```
 
 **Getting Gmail App Password:**
@@ -57,10 +63,15 @@ api_keys:
 3. App passwords → Generate new
 4. Use this password in config.yaml
 
-**Getting OpenAI API Key:**
+**Getting Gemini API Key (Recommended - Free):**
+1. Go to https://makersuite.google.com/app/apikey
+2. Create API key (free tier: 60 requests/minute)
+3. Add to config.yaml
+
+**Alternative: OpenAI API Key:**
 1. Go to platform.openai.com
 2. API keys → Create new secret key
-3. Add to config.yaml
+3. Add to config.yaml and set `provider: openai`
 
 ## 🎯 Usage
 
@@ -184,7 +195,8 @@ sources:
   enable_email_validation: false  # Use Hunter.io (requires API key)
 
 ai:
-  model: gpt-4o-mini              # OpenAI model
+  provider: gemini                # Options: gemini, openai, groq
+  model: gemini-pro               # Model name (gemini-pro, gpt-4o-mini, mixtral-8x7b-32768)
   validation_enabled: true        # Use AI validation
   min_lead_score: 60              # Minimum score to consider
 
@@ -214,7 +226,7 @@ python linkedin_scraper.py
 # Test email validator
 python email_validator.py
 
-# Test AI validator (requires OpenAI key)
+# Test AI validator (requires API key - Gemini/OpenAI/Groq)
 python ai_lead_validator.py
 
 # Test full enrichment
@@ -239,16 +251,18 @@ python lead_enricher.py
 
 ### Cost Optimization
 
-- AI validation costs ~$0.01 per lead (GPT-4o-mini)
-- Process 100 leads = ~$1
+- **Gemini**: Free tier (60 requests/minute) - Recommended!
+- **Groq**: Free tier (14,400 requests/day) - Fastest option
+- **OpenAI**: ~$0.01 per lead (GPT-4o-mini)
 - Hunter.io: 50 free requests/month, then paid
 - All other scraping is free
 
 ## 🐛 Troubleshooting
 
-### "No OpenAI API key found"
-- Add your key to `config.yaml` under `api_keys.openai`
-- Or set environment variable: `export OPENAI_API_KEY=sk-...`
+### "No API key found" or "AI validation disabled"
+- Add your Gemini API key to `config.yaml` under `api_keys.gemini`
+- Get free key: https://makersuite.google.com/app/apikey
+- Or use OpenAI/Groq and set `provider: openai` or `provider: groq` in config
 
 ### "Email sending failed"
 - Check Gmail App Password in config.yaml

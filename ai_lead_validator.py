@@ -1,63 +1,94 @@
-from openai import OpenAI
 import json
 from config_loader import get_config
 
 class AILeadValidator:
     """
-    AI-powered lead validation using GPT-4o-mini.
-    Analyzes leads to determine quality, fit, and likelihood to respond.
+    AI-powered lead validation supporting multiple providers:
+    - OpenAI (GPT-4o-mini)
+    - Google Gemini (cheaper)
+    - Groq (faster)
     """
     
     def __init__(self):
         self.config = get_config()
-        api_key = self.config.get('api_keys', 'openai')
+        self.provider = self.config.get('ai', 'provider', 'gemini').lower()
         
-        if not api_key:
-            print("⚠️ Warning: No OpenAI API key found. AI validation disabled.")
-            print("   Add your API key to config.yaml or set OPENAI_API_KEY environment variable.")
-            self.client = None
-        else:
-            self.client = OpenAI(api_key=api_key)
-        
-        self.model = self.config.get('ai', 'model', 'gpt-4o-mini')
+        # Initialize client based on provider
+        self.client = None
+        self.model = self.config.get('ai', 'model', 'gemini-pro')
         self.temperature = self.config.get('ai', 'temperature', 0.3)
+        
+        if self.provider == 'openai':
+            from openai import OpenAI
+            api_key = self.config.get('api_keys', 'openai')
+            if api_key:
+                self.client = OpenAI(api_key=api_key)
+            else:
+                print("⚠️ Warning: No OpenAI API key found.")
+        
+        elif self.provider == 'gemini':
+            try:
+                import google.generativeai as genai
+                api_key = self.config.get('api_keys', 'gemini')
+                if api_key:
+                    genai.configure(api_key=api_key)
+                    self.client = genai
+                else:
+                    print("⚠️ Warning: No Gemini API key found.")
+                    print("   Get your free API key at: https://makersuite.google.com/app/apikey")
+            except ImportError:
+                print("⚠️ Warning: google-generativeai not installed. Run: pip install google-generativeai")
+        
+        elif self.provider == 'groq':
+            try:
+                from groq import Groq
+                api_key = self.config.get('api_keys', 'groq')
+                if api_key:
+                    self.client = Groq(api_key=api_key)
+                else:
+                    print("⚠️ Warning: No Groq API key found.")
+            except ImportError:
+                print("⚠️ Warning: groq not installed. Run: pip install groq")
+        
+        else:
+            print(f"⚠️ Warning: Unknown provider '{self.provider}'. Using fallback scoring.")
     
     def is_enabled(self):
         """Check if AI validation is enabled and configured."""
         return self.client is not None and self.config.get('ai', 'validation_enabled', True)
     
     def validate_lead(self, lead_data):
-        """
-        Validate a single lead using AI.
-        
-        Args:
-            lead_data: dict with keys like:
-                - name: Contact name
-                - title: Job title
-                - company: Company name
-                - company_size: Number of employees
-                - industry: Industry/sector
-                - revenue: Company revenue
-                - email: Email address
-                - website: Website URL
-        
-        Returns:
-            dict with:
-                - score: 0-100 quality score
-                - reasoning: Why this score was given
-                - is_decision_maker: Boolean
-                - fit_score: How well they fit target criteria
-                - response_likelihood: Likelihood to respond (low/medium/high)
-        """
+        """Validate a single lead using AI."""
         if not self.is_enabled():
             return self._default_score(lead_data)
         
         try:
-            # Build context about the lead
             lead_summary = self._format_lead_for_ai(lead_data)
+            prompt = self._build_prompt(lead_summary)
             
-            # Create the prompt
-            prompt = f"""You are a lead qualification expert for a B2B SaaS product targeting Swedish construction companies (byggföretag).
+            # Call appropriate API based on provider
+            if self.provider == 'openai':
+                result = self._call_openai(prompt)
+            elif self.provider == 'gemini':
+                result = self._call_gemini(prompt)
+            elif self.provider == 'groq':
+                result = self._call_groq(prompt)
+            else:
+                return self._default_score(lead_data)
+            
+            result['validated_by'] = 'ai'
+            result['model'] = self.model
+            result['provider'] = self.provider
+            
+            return result
+        
+        except Exception as e:
+            print(f"   ⚠️ AI validation error ({self.provider}): {e}")
+            return self._default_score(lead_data)
+    
+    def _build_prompt(self, lead_summary):
+        """Build the validation prompt."""
+        return f"""You are a lead qualification expert for a B2B SaaS product targeting Swedish construction companies (byggföretag).
 
 The product is "Frost Bygg" - an AI-powered admin automation system that:
 - Automates ROT (tax deduction) applications
@@ -77,7 +108,7 @@ Evaluate based on:
 4. Contact quality (personal email > generic info@ email)
 5. Likelihood to respond (based on role, company maturity)
 
-Respond in JSON format:
+Respond ONLY with valid JSON (no markdown, no code blocks):
 {{
     "score": <0-100>,
     "reasoning": "<2-3 sentence explanation in Swedish>",
@@ -87,28 +118,63 @@ Respond in JSON format:
     "key_strengths": ["<strength 1>", "<strength 2>"],
     "concerns": ["<concern 1>", "<concern 2>"]
 }}"""
-
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": "You are a B2B lead qualification expert. Respond only with valid JSON."},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=self.temperature,
-                response_format={"type": "json_object"}
-            )
-            
-            result = json.loads(response.choices[0].message.content)
-            
-            # Add metadata
-            result['validated_by'] = 'ai'
-            result['model'] = self.model
-            
-            return result
+    
+    def _call_openai(self, prompt):
+        """Call OpenAI API."""
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": "You are a B2B lead qualification expert. Respond only with valid JSON."},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=self.temperature,
+            response_format={"type": "json_object"}
+        )
+        return json.loads(response.choices[0].message.content)
+    
+    def _call_gemini(self, prompt):
+        """Call Google Gemini API."""
+        model = self.client.GenerativeModel(self.model)
+        response = model.generate_content(
+            prompt + "\n\nRemember: Respond ONLY with valid JSON, no markdown formatting.",
+            generation_config={
+                "temperature": self.temperature,
+            }
+        )
+        # Extract JSON from response (Gemini sometimes wraps it)
+        content = response.text.strip()
+        # Remove markdown code blocks if present
+        if content.startswith("```json"):
+            content = content[7:]
+        if content.startswith("```"):
+            content = content[3:]
+        if content.endswith("```"):
+            content = content[:-3]
+        content = content.strip()
         
-        except Exception as e:
-            print(f"   ⚠️ AI validation error: {e}")
-            return self._default_score(lead_data)
+        # Try to parse JSON
+        try:
+            return json.loads(content)
+        except json.JSONDecodeError:
+            # Sometimes Gemini returns text before/after JSON, try to extract it
+            import re
+            json_match = re.search(r'\{[^{}]*"score"[^{}]*\}', content, re.DOTALL)
+            if json_match:
+                return json.loads(json_match.group(0))
+            raise
+    
+    def _call_groq(self, prompt):
+        """Call Groq API (very fast!)."""
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": "You are a B2B lead qualification expert. Respond only with valid JSON."},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=self.temperature,
+            response_format={"type": "json_object"}
+        )
+        return json.loads(response.choices[0].message.content)
     
     def _format_lead_for_ai(self, lead_data):
         """Format lead data into a readable summary for AI."""
@@ -143,14 +209,10 @@ Respond in JSON format:
         return prefix in generic_prefixes
     
     def _default_score(self, lead_data):
-        """
-        Fallback scoring when AI is not available.
-        Uses simple heuristics.
-        """
-        score = 50  # Base score
+        """Fallback scoring when AI is not available."""
+        score = 50
         reasoning_parts = []
         
-        # Check if decision maker based on title keywords
         is_decision_maker = False
         if lead_data.get('title'):
             title_lower = lead_data['title'].lower()
@@ -160,7 +222,6 @@ Respond in JSON format:
                 score += 20
                 reasoning_parts.append("Likely decision maker based on title")
         
-        # Check company size
         if lead_data.get('company_size'):
             size = lead_data['company_size']
             if 3 <= size <= 50:
@@ -173,7 +234,6 @@ Respond in JSON format:
                 score -= 5
                 reasoning_parts.append("Company larger than ideal")
         
-        # Check email type
         if lead_data.get('email'):
             if not self._is_generic_email(lead_data['email']):
                 score += 10
@@ -181,7 +241,6 @@ Respond in JSON format:
             else:
                 reasoning_parts.append("Generic email address")
         
-        # Industry match
         if lead_data.get('industry'):
             industry_lower = lead_data['industry'].lower()
             if any(kw in industry_lower for kw in ['bygg', 'entreprenad', 'rot']):
@@ -202,30 +261,21 @@ Respond in JSON format:
         }
     
     def validate_batch(self, leads):
-        """
-        Validate multiple leads.
-        Returns list of leads with validation results.
-        """
+        """Validate multiple leads."""
         validated_leads = []
         
         for i, lead in enumerate(leads):
-            print(f"   🤖 AI validating lead {i+1}/{len(leads)}...")
+            print(f"   🤖 AI validating lead {i+1}/{len(leads)} ({self.provider})...")
             
             validation = self.validate_lead(lead)
-            
-            # Merge validation results with lead data
             lead_with_validation = {**lead, **validation}
             validated_leads.append(lead_with_validation)
         
-        # Sort by score (best first)
         validated_leads.sort(key=lambda x: x.get('score', 0), reverse=True)
-        
         return validated_leads
     
     def filter_quality_leads(self, leads, min_score=None):
-        """
-        Filter leads by minimum quality score.
-        """
+        """Filter leads by minimum quality score."""
         if min_score is None:
             min_score = self.config.get('ai', 'min_lead_score', 60)
         
@@ -242,12 +292,12 @@ def test_validator():
     validator = AILeadValidator()
     
     if not validator.is_enabled():
-        print("⚠️ AI validation is disabled. Add OpenAI API key to test.")
+        print(f"⚠️ AI validation is disabled. Add {validator.provider} API key to test.")
+        print(f"   Get Gemini API key: https://makersuite.google.com/app/apikey")
         return
     
-    print("🧪 Testing AI Lead Validator\n")
+    print(f"🧪 Testing AI Lead Validator ({validator.provider.upper()})\n")
     
-    # Test leads
     test_leads = [
         {
             'name': 'Annelie',
@@ -278,7 +328,6 @@ def test_validator():
         }
     ]
     
-    # Validate all leads
     results = validator.validate_batch(test_leads)
     
     print("\n📊 Validation Results:\n")
@@ -287,6 +336,7 @@ def test_validator():
         print(f"   Name: {lead.get('name', 'Unknown')}")
         print(f"   Company: {lead.get('company', 'Unknown')}")
         print(f"   Score: {lead.get('score', 0)}/100")
+        print(f"   Provider: {lead.get('provider', 'unknown')}")
         print(f"   Decision Maker: {'✅' if lead.get('is_decision_maker') else '❌'}")
         print(f"   Response Likelihood: {lead.get('response_likelihood', 'unknown')}")
         print(f"   Reasoning: {lead.get('reasoning', 'N/A')}")
@@ -299,4 +349,3 @@ def test_validator():
 
 if __name__ == "__main__":
     test_validator()
-

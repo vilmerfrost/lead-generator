@@ -18,17 +18,21 @@ cp config.example.yaml config.yaml
 
 Edit `config.yaml` and add:
 - Your Gmail address and App Password
-- Your OpenAI API key
+- Your Gemini API key (recommended - free tier available)
 
 ### Getting Gmail App Password
 1. Enable 2-Step Verification: https://myaccount.google.com/security
 2. Generate App Password: https://myaccount.google.com/apppasswords
 3. Copy the 16-character password to config.yaml
 
-### Getting OpenAI API Key
-1. Visit: https://platform.openai.com/api-keys
-2. Create new secret key
-3. Copy to config.yaml
+### Getting Gemini API Key (Recommended - Free!)
+1. Visit: https://makersuite.google.com/app/apikey
+2. Create API key (free tier: 60 requests/minute)
+3. Copy to config.yaml under `api_keys.gemini`
+
+**Alternative: OpenAI or Groq**
+- OpenAI: https://platform.openai.com/api-keys (set `provider: openai`)
+- Groq: https://console.groq.com/keys (set `provider: groq`)
 
 ## 3. Run Your First Lead Search
 
@@ -99,8 +103,9 @@ After running the industry search, you'll get `enriched_leads.csv` with data lik
 
 ## 🐛 Common Issues
 
-**"No OpenAI API key found"**
-- Add key to `config.yaml` under `api_keys.openai`
+**"No API key found"**
+- Add Gemini key to `config.yaml` under `api_keys.gemini`
+- Get free key: https://makersuite.google.com/app/apikey
 
 **"Email sending failed"**
 - Check Gmail App Password

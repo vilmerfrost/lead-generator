@@ -20,12 +20,17 @@ sources:
   enable_email_validation: false  # Set to true when you have API key
 
 api_keys:
-  openai: ""  # Add your OpenAI API key here (required for AI validation)
+  openai: ""  # Optional: OpenAI API key
+  gemini: ""  # Google Gemini API key (get from https://makersuite.google.com/app/apikey)
+  groq: ""  # Optional: Groq API key (faster alternative)
   hunter_io: ""  # Optional: for email validation
   zerobounce: ""  # Alternative email validation
 
 ai:
-  model: gpt-4o-mini
+  provider: gemini  # Options: openai, gemini, groq
+  model: gemini-pro  # For Gemini: gemini-pro
+                      # For Groq: mixtral-8x7b-32768, llama2-70b-4096
+                      # For OpenAI: gpt-4o-mini
   validation_enabled: true
   min_lead_score: 60
   temperature: 0.3
