@@ -1,0 +1,46 @@
+# Example configuration file
+# Copy this to config.yaml and fill in your details
+
+email:
+  sender: your-email@gmail.com
+  password: your-app-password  # Gmail App Password (not your regular password)
+  smtp_server: smtp.gmail.com
+  smtp_port: 587
+
+scraping:
+  max_pages_per_site: 5
+  request_timeout: 10
+  delay_between_requests: 2
+  user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+  
+sources:
+  enable_allabolag: true
+  enable_linkedin: true
+  enable_google: true
+  enable_email_validation: false  # Set to true when you have API key
+
+api_keys:
+  openai: ""  # Add your OpenAI API key here (required for AI validation)
+  hunter_io: ""  # Optional: for email validation
+  zerobounce: ""  # Alternative email validation
+
+ai:
+  model: gpt-4o-mini
+  validation_enabled: true
+  min_lead_score: 60
+  temperature: 0.3
+
+filters:
+  min_employees: 3
+  max_employees: 50
+  industries: 
+    - bygg
+    - entreprenad
+    - ROT
+    - byggentreprenad
+    - byggverksamhet
+
+output:
+  enriched_file: enriched_leads.csv
+  ready_file: ready_to_send.csv
+
